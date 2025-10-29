@@ -11,9 +11,9 @@
 
 int joystick_deltax = 0;
 int joystick_deltay = 0;
-JoystickAction joystick_action = JOY_NONE;
 
 enum JoystickState { STATE_IDLE, STATE_DEBOUNCING, STATE_TRIGGERED };
+JoystickAction joystick_action = JOY_NONE;
 JoystickState state = STATE_IDLE;
 
 static JoystickListener action_cb = NULL;

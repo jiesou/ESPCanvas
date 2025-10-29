@@ -26,18 +26,18 @@ static LadderButtonConfig ladderButtonConfig(
     ADC_PIN, NUM_LEVELS, LEVELS, NUM_LADDER_BUTTONS, LADDER_BUTTONS);
 
 
-ButtonEventHandlers buttonEventHandlers;
+ButtonEventHandlers button_EventHandlers;
 ButtonConfig::EventHandler ButtonEventHandlers::handlers[MAX_HANDLERS];
 uint8_t ButtonEventHandlers::handlerCount = 0;
 
 void buttons_init()
 {
     pinMode(ADC_PIN, INPUT);
-    ladderButtonConfig.setEventHandler(buttonEventHandlers.handle);
+    ladderButtonConfig.setEventHandler(button_EventHandlers.handle);
     ladderButtonConfig.setFeature(ButtonConfig::kFeatureClick);
     ladderButtonConfig.setFeature(ButtonConfig::kFeatureLongPress);
 
-    buttonEventHandlers.addHandler([](AceButton *button, uint8_t eventType, uint8_t buttonState)
+    button_EventHandlers.addHandler([](AceButton *button, uint8_t eventType, uint8_t buttonState)
                                    {
     Serial.print(F("handleEvent(): pin: "));
     Serial.print(button->getPin());

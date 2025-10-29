@@ -29,11 +29,12 @@ void matrix_init()
 
   mxconfig.driver = HUB75_I2S_CFG::SHIFTREG;
   mxconfig.line_decoder = HUB75_I2S_CFG::TYPE138;
-  mxconfig.i2sspeed = HUB75_I2S_CFG::HZ_10M;
+  mxconfig.i2sspeed = HUB75_I2S_CFG::HZ_20M;
+  mxconfig.clkphase = false;
 
   matrix = new MatrixPanel_I2S_DMA(mxconfig);
   matrix->begin();
-  matrix->setBrightness8(128);
+  matrix->setBrightness8(50);
 
   pinMode(CH_E, OUTPUT);
   digitalWrite(CH_E, LOW); // let CH_E to low if not used

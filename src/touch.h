@@ -12,3 +12,4 @@ typedef void (*TouchListener)(TouchType t);
 
 void touch_init();
 void touch_onTouch(TouchListener listener);
+bool touch_isTouching();

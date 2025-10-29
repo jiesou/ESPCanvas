@@ -61,4 +61,4 @@ public:
     }
 };
 
-extern ButtonEventHandlers buttonEventHandlers;
+extern ButtonEventHandlers button_EventHandlers;

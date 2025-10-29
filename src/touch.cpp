@@ -21,8 +21,6 @@ void touch_init()
                             if (!touch_listener)
                               return;
 
-                              touchSlider.checkButtonStatus();
-
                             int8_t swipeChange = touchSlider.getSwipeStatus();
                             if (swipeChange != 0)
                             {
@@ -52,4 +50,9 @@ void touch_init()
 void touch_onTouch(TouchListener listener)
 {
   touch_listener = listener;
+}
+
+bool touch_isTouching()
+{
+  return touchSlider.isTouchSliderPressed(touchPins[0]) || touchSlider.isTouchSliderPressed(touchPins[1]);
 }
