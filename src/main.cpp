@@ -1,14 +1,14 @@
 #include <Arduino.h>
-#include "matrix.h"
 #include "touch.h"
-
-#define PIN_LED 2
+#include "joystick.h"
+#include "buttons.h"
+#include "matrix.h"
+#include "buzzer.h"
 
 void setup()
 {
   Serial.begin(115200);
   Serial.println("== ESPCanvas Booting ==");
-  pinMode(PIN_LED, OUTPUT);
 
   Serial.println("== touch init ==");
   touch_init();
@@ -33,13 +33,38 @@ void setup()
     default:
       break;
     } });
-
+  Serial.println("== joystick init ==");
+  joystick_init();
+  joystick_onAction([](JoystickAction action)
+                    {
+    matrix->clearScreen();
+    matrix->setCursor(1, 0);
+    switch (action)
+    {
+    case JOY_DOWN:
+      matrix->println("DOWN");
+      break;
+    case JOY_LEFT:
+      matrix->println("LEFT");
+      break;
+    case JOY_UP:
+      matrix->println("UP");
+      break;
+    case JOY_RIGHT:
+      matrix->println("RIGHT");
+      break;
+    } });
+  Serial.println("== buttons init ==");
+  buttons_init();
   Serial.println("== matrix init ==");
   matrix_init();
+  Serial.println("== buzzer init ==");
+  buzzer_init();
 }
 
 void loop()
 {
-  digitalWrite(PIN_LED, millis() / 500 % 2);
-  delay(100);
+  joystick_update();
+  buttons_update();
+  buzzer_update();
 }
