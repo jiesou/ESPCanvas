@@ -2,7 +2,7 @@
 #include "joystick.h"
 
 #define JOYSTICK_DEBOUNCE_DELAY 50
-#define JOYSTICK_DEADZONE 500
+#define JOYSTICK_DEADZONE 650
 #define JOYSTICK_MID_X 2020 // analogRead 0-4095
 #define JOYSTICK_MID_Y 1900
 

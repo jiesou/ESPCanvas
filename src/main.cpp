@@ -6,6 +6,7 @@
 #include "buzzer.h"
 #include "canvas.h"
 #include "rainbow.h"
+#include "espnow_sync.h"
 
 enum Page
 {
@@ -86,6 +87,8 @@ void setup()
     } });
   Serial.println("== matrix init ==");
   matrix_init();
+  Serial.println("== ESP-NOW init ==");
+  espnow_sync_init();
   Serial.println("== canvas init =");
   canvas_init();
   Serial.println("== buzzer init ==");

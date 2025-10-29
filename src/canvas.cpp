@@ -3,6 +3,7 @@
 #include "matrix.h"
 #include "joystick.h"
 #include "touch.h"
+#include "espnow_sync.h"
 
 static float cursor_x = 0;
 static float cursor_y = 0;
@@ -52,10 +53,12 @@ void canvas_update()
       cursor_y = (float)(MATRIX_HEIGHT - 1);
   }
 
-  // If touch pressed, set pixel in buffer at cursor
+  // If touch pressed, set pixel in buffer at cursor and broadcast
   if (isTouching)
   {
     canvas->drawPixel(cursor_x, cursor_y, drawColor);
+    // Broadcast pixel to other devices
+    espnow_broadcast_pixel((int16_t)cursor_x, (int16_t)cursor_y, drawColor);
   }
   canvas->display();
 
@@ -65,4 +68,15 @@ void canvas_update()
   matrix->drawPixel(cursor_x, cursor_y - 1, cursorColor);
   matrix->drawPixel(cursor_x + 1, cursor_y, cursorColor);
   matrix->drawPixel(cursor_x - 1, cursor_y, cursorColor);
+}
+
+void canvas_clear()
+{
+  if (canvas != nullptr)
+  {
+    canvas->clear();
+  }
+  matrix->clearScreen();
+  // Broadcast clear command
+  espnow_broadcast_clear();
 }
