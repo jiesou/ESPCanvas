@@ -17,15 +17,12 @@ void rainbow_init()
   last_ms = millis();
 
   if (!gfx_bg)
-    gfx_bg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
-    });
+    gfx_bg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [](int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {});
   if (!gfx_fg)
-    gfx_fg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
-    });
+    gfx_fg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [](int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {});
   if (!gfx_compositor)
-    gfx_compositor = new GFX_LayerCompositor([] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
-      matrix->drawPixelRGB888(x, y, r, g, b);
-    });
+    gfx_compositor = new GFX_LayerCompositor([](int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b)
+                                             { matrix->drawPixelRGB888(x, y, r, g, b); });
 
   if (gfx_fg)
   {
@@ -66,7 +63,7 @@ void rainbow_update()
       gfx_bg->setPixel(x, y, r, g, b);
     }
   }
-  
+
   static const char *text = "Hello";
   gfx_fg->setCursor(3, 10);
   gfx_fg->setTextSize(2);
