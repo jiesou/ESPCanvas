@@ -2,9 +2,9 @@
 #include "joystick.h"
 
 #define JOYSTICK_DEBOUNCE_DELAY 50
-#define JOYSTICK_DEADZONE 800
-#define JOYSTICK_MID_X 2000 // analogRead 0-4095
-#define JOYSTICK_MID_Y 2000
+#define JOYSTICK_DEADZONE 400
+#define JOYSTICK_MID_X 2028 // analogRead 0-4095
+#define JOYSTICK_MID_Y 1911
 
 #define VX_PIN 36
 #define VY_PIN 39
@@ -45,6 +45,8 @@ JoystickAction getPhysicalActionPosition(void)
   }
   else
   {
+    joystick_deltax = 0;
+    joystick_deltay = 0;
     return JOY_NONE;
   }
 }
@@ -114,4 +116,12 @@ void joystick_update()
     }
     break;
   }
+  // Serial.print("Joystick delta x: ");
+  // Serial.print(joystick_deltax);
+  // Serial.print(" y: ");
+  // Serial.print(joystick_deltay);
+  // Serial.print("raw x: ");
+  // Serial.print(analogRead(VX_PIN));
+  // Serial.print(" y: ");
+  // Serial.println(analogRead(VY_PIN));
 }
