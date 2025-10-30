@@ -7,7 +7,7 @@ static gpio_num_t touchPins[] = {GPIO_NUM_33, GPIO_NUM_32};
 
 static TouchSlider touchSlider(touchPins, 90, 2);
 static Ticker _sliderTicker;
-static TouchListener touch_listener = nullptr;
+static TouchListener onTouch_listener = nullptr;
 
 void touch_init()
 {
@@ -18,7 +18,7 @@ void touch_init()
   touchSlider.start();
   _sliderTicker.attach_ms(200, []()
                           {
-                            if (!touch_listener)
+                            if (!onTouch_listener)
                               return;
 
                             int8_t swipeChange = touchSlider.getSwipeStatus();
@@ -27,9 +27,9 @@ void touch_init()
                               for (int8_t i = 0; i < abs(swipeChange); ++i)
                               {
                                 if (swipeChange > 0)
-                                  touch_listener(RIGHT);
+                                  onTouch_listener(RIGHT);
                                 else
-                                  touch_listener(LEFT);
+                                  onTouch_listener(LEFT);
                               }
                             }
 
@@ -39,9 +39,9 @@ void touch_init()
                             //   for (int8_t i = 0; i < abs(swipeChangeFine); ++i)
                             //   {
                             //     if (swipeChangeFine > 0)
-                            //       touch_listener(FINE_RIGHT);
+                            //       onTouch_listener(FINE_RIGHT);
                             //     else
-                            //       touch_listener(FINE_LEFT);
+                            //       onTouch_listener(FINE_LEFT);
                             //   }
                             // }
                           });
@@ -49,7 +49,7 @@ void touch_init()
 
 void touch_onTouch(TouchListener listener)
 {
-  touch_listener = listener;
+  onTouch_listener = listener;
 }
 
 bool touch_isTouching()

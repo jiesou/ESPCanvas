@@ -22,8 +22,40 @@ void canvas_init()
   canvas = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [](int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b)
   { matrix->drawPixelRGB888(x, y, r, g, b); });
 
-  canvas->clear();
-  matrix->clearScreen();
+  canvas_clear();
+
+  espnow_sync_onReceive([](const uint8_t *data, size_t data_len)
+  {
+    if (data == nullptr || data_len == 0)
+      return;
+
+    uint8_t packetType = data[0];
+    switch (packetType)
+    {
+    case PACKET_PIXEL_DRAW:
+      if (data_len >= sizeof(PixelDrawPacket))
+      {
+        PixelDrawPacket packet;
+        memcpy(&packet, data, sizeof(packet));
+        if (canvas != nullptr)
+        {
+          canvas->drawPixel(packet.x, packet.y, packet.color);
+        }
+      }
+      break;
+
+    case PACKET_CLEAR:
+      if (canvas != nullptr)
+      {
+        canvas->clear();
+        matrix->clearScreen();
+      }
+      break;
+
+    default:
+      break;
+    }
+  });
 }
 
 static unsigned long prev = 0;
@@ -57,12 +89,10 @@ void canvas_update()
   if (isTouching)
   {
     canvas->drawPixel(cursor_x, cursor_y, drawColor);
-    // Broadcast pixel to other devices
-    espnow_broadcast_pixel((int16_t)cursor_x, (int16_t)cursor_y, drawColor);
+    espnow_sync_broadcast_pixel((int16_t)cursor_x, (int16_t)cursor_y, drawColor);
   }
   canvas->display();
 
-  // canvas->clear();
   // draw cursor on top
   matrix->drawPixel(cursor_x, cursor_y + 1, cursorColor);
   matrix->drawPixel(cursor_x, cursor_y - 1, cursorColor);
@@ -77,6 +107,6 @@ void canvas_clear()
     canvas->clear();
   }
   matrix->clearScreen();
-  // Broadcast clear command
-  espnow_broadcast_clear();
+  // Ensure all peers also clear their canvases
+  espnow_sync_broadcast_clear();
 }

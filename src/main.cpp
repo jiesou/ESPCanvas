@@ -20,6 +20,9 @@ void setup()
   Serial.begin(115200);
   Serial.println("== ESPCanvas Booting ==");
 
+  // init ESP-NOW (WiFi) before touch and matrix is important, for radio calibration
+  Serial.println("== ESP-NOW init ==");
+  espnow_sync_init();
   Serial.println("== touch init ==");
   touch_init();
   touch_onTouch([](TouchType t)
@@ -66,7 +69,6 @@ void setup()
     } });
   Serial.println("== buttons init ==");
   buttons_init();
-  // Button handlers: switch between canvas and rainbow modes
   button_EventHandlers.addHandler([](AceButton *button, uint8_t eventType, uint8_t buttonState)
                                   {
   // respond on press events
@@ -87,18 +89,18 @@ void setup()
     } });
   Serial.println("== matrix init ==");
   matrix_init();
-  Serial.println("== ESP-NOW init ==");
-  espnow_sync_init();
-  Serial.println("== canvas init =");
-  canvas_init();
   Serial.println("== buzzer init ==");
   buzzer_init();
+  Serial.println("== canvas init ==");
+  canvas_init();
 }
 
 void loop()
 {
+  espnow_sync_update();
   joystick_update();
-  // update canvas or rainbow after joystick so it can read fresh deltas
+  buttons_update();
+  buzzer_update();
   switch (currentPage)
   {
   case PAGE_CANVAS:
@@ -108,6 +110,4 @@ void loop()
     rainbow_update();
     break;
   }
-  buttons_update();
-  buzzer_update();
 }
