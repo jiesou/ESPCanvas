@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #define ESPNOW_QUEUE_SIZE 6
+#define ESPNOW_PING_INTERVAL_MS 1000
 
 static uint8_t broadcastAddress[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
@@ -27,7 +28,18 @@ struct Packet
 void espnow_sync_init()
 {
     // Set device as a Wi-Fi Station
+    WiFi.enableLongRange(true);
     WiFi.mode(WIFI_STA);
+    // Long Range Optimization
+    if (esp_wifi_set_max_tx_power(84) != ESP_OK)
+    {
+        Serial.println("[ESP-NOW] Failed to set Full Power TX");
+    }
+    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_LR);
+    if (esp_wifi_config_espnow_rate(WIFI_IF_STA, WIFI_PHY_RATE_LORA_250K) != ESP_OK)
+    {
+        Serial.printf("[ESP-NOW] Long Range mode configuration failed");
+    }
 
     // Get and print MAC address for reference
     Serial.print("[ESP-NOW] MAC Address: ");
@@ -67,6 +79,13 @@ void espnow_sync_init()
             return;
         }
 
+        // Handle ping packets here so other code doesn't need to.
+        if ((uint8_t)data[0] == PACKET_PING)
+        {
+            last_ping_received_ms = millis();
+            return;
+        }
+
         Packet *pkt = (Packet *)malloc(sizeof(Packet));
         pkt->data_len = (size_t)data_len;
         pkt->data = (uint8_t *)malloc(pkt->data_len);
@@ -84,8 +103,23 @@ void espnow_sync_init()
         } });
 }
 
+// ping send tracking
+static unsigned long last_ping_sent_ms = 0;
+// last ping received (ms)
+static unsigned long last_ping_received_ms = 0;
+
 void espnow_sync_update()
 {
+    unsigned long now = millis();
+
+    if (now - last_ping_sent_ms >= 1000)
+    {
+        PingPacket p;
+        p.type = PACKET_PING;
+        esp_now_send(broadcastAddress, (uint8_t *)&p, sizeof(p));
+        last_ping_sent_ms = now;
+    }
+
     Packet *pkt = nullptr;
     while (xQueueReceive(espnowQueue, &pkt, 0) == pdTRUE)
     {
@@ -123,4 +157,11 @@ void espnow_sync_broadcast_clear()
     packet.type = PACKET_CLEAR;
 
     esp_now_send(broadcastAddress, (uint8_t *)&packet, sizeof(packet));
+}
+
+bool espnow_sync_online()
+{
+    if (last_ping_received_ms == 0)
+        return false;
+    return (millis() - last_ping_received_ms) <= 1000;
 }
