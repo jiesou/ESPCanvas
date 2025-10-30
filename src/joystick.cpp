@@ -2,9 +2,9 @@
 #include "joystick.h"
 
 #define JOYSTICK_DEBOUNCE_DELAY 50
-#define JOYSTICK_DEADZONE 650
-#define JOYSTICK_MID_X 2020 // analogRead 0-4095
-#define JOYSTICK_MID_Y 1900
+#define JOYSTICK_DEADZONE 800
+#define JOYSTICK_MID_X 2000 // analogRead 0-4095
+#define JOYSTICK_MID_Y 2000
 
 #define VX_PIN 36
 #define VY_PIN 39
@@ -25,18 +25,22 @@ JoystickAction getPhysicalActionPosition(void)
 
   if (joystick_deltax > JOYSTICK_DEADZONE)
   {
+    joystick_deltax -= JOYSTICK_DEADZONE;
     return JOY_LEFT;
   }
   else if (joystick_deltax < -JOYSTICK_DEADZONE)
   {
+    joystick_deltax += JOYSTICK_DEADZONE;
     return JOY_RIGHT;
   }
   else if (joystick_deltay > JOYSTICK_DEADZONE)
   {
+    joystick_deltay -= JOYSTICK_DEADZONE;
     return JOY_UP;
   }
   else if (joystick_deltay < -JOYSTICK_DEADZONE)
   {
+    joystick_deltay += JOYSTICK_DEADZONE;
     return JOY_DOWN;
   }
   else

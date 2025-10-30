@@ -25,27 +25,6 @@ void setup()
   espnow_sync_init();
   Serial.println("== touch init ==");
   touch_init();
-  touch_onTouch([](TouchType t)
-                {
-    matrix->clearScreen();
-    matrix->setCursor(0, 0);
-    switch (t)
-    {
-    case LEFT:
-      matrix->println("B:<-");
-      break;
-    case RIGHT:
-      matrix->println("B:->");
-      break;
-    case FINE_LEFT:
-      matrix->println("F:<-");
-      break;
-    case FINE_RIGHT:
-      matrix->println("F:->");
-      break;
-    default:
-      break;
-    } });
   Serial.println("== joystick init ==");
   joystick_init();
   joystick_onAction([](JoystickAction action)
@@ -104,9 +83,11 @@ void loop()
   switch (currentPage)
   {
   case PAGE_CANVAS:
+    matrix->setBrightness8(50);
     canvas_update();
     break;
   case PAGE_RAINBOW:
+    matrix->setBrightness8(255);
     rainbow_update();
     break;
   }

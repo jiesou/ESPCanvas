@@ -1,76 +1,48 @@
 #include "rainbow.h"
 #include "matrix.h"
 #include <Arduino.h>
+#include <GFX_Layer.hpp>
+#include "FastLED_Lite.h"
 #define FRAME_MS 10
 
-// Dynamic fullscreen flowing rainbow effect.
-// Does not call matrix->clearScreen(); it updates pixels in place each frame.
-
-static uint8_t phase = 0;
 static unsigned long last_ms = 0;
 
-// Simple HSV (0-255) -> RGB (0-255) conversion using floats for clarity.
-static void hsv_to_rgb(uint8_t h, uint8_t s, uint8_t v, uint8_t &r, uint8_t &g, uint8_t &b)
-{
-  float hf = (float)h * 360.0f / 255.0f; // 0..360
-  float sf = (float)s / 255.0f;
-  float vf = (float)v / 255.0f;
-
-  int i = (int)floor(hf / 60.0f) % 6;
-  float f = (hf / 60.0f) - floor(hf / 60.0f);
-  float p = vf * (1.0f - sf);
-  float q = vf * (1.0f - f * sf);
-  float t = vf * (1.0f - (1.0f - f) * sf);
-
-  float rf, gf, bf;
-  switch (i)
-  {
-  case 0:
-    rf = vf;
-    gf = t;
-    bf = p;
-    break;
-  case 1:
-    rf = q;
-    gf = vf;
-    bf = p;
-    break;
-  case 2:
-    rf = p;
-    gf = vf;
-    bf = t;
-    break;
-  case 3:
-    rf = p;
-    gf = q;
-    bf = vf;
-    break;
-  case 4:
-    rf = t;
-    gf = p;
-    bf = vf;
-    break;
-  default:
-    rf = vf;
-    gf = p;
-    bf = q;
-    break;
-  }
-
-  r = (uint8_t)(constrain(rf * 255.0f, 0.0f, 255.0f));
-  g = (uint8_t)(constrain(gf * 255.0f, 0.0f, 255.0f));
-  b = (uint8_t)(constrain(bf * 255.0f, 0.0f, 255.0f));
-}
+// Use GFX layers for background (rainbow) and foreground (text)
+static GFX_Layer *gfx_bg = nullptr;
+static GFX_Layer *gfx_fg = nullptr;
+static GFX_LayerCompositor *gfx_compositor = nullptr;
 
 void rainbow_init()
 {
-  phase = 0;
   last_ms = millis();
+
+  if (!gfx_bg)
+    gfx_bg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
+    });
+  if (!gfx_fg)
+    gfx_fg = new GFX_Layer(MATRIX_WIDTH, MATRIX_HEIGHT, [] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
+    });
+  if (!gfx_compositor)
+    gfx_compositor = new GFX_LayerCompositor([] (int16_t x, int16_t y, uint8_t r, uint8_t g, uint8_t b) {
+      matrix->drawPixelRGB888(x, y, r, g, b);
+    });
+
+  if (gfx_fg)
+  {
+    gfx_fg->clear();
+    gfx_fg->setTransparency(true);
+    gfx_fg->setTextWrap(false);
+  }
+
+  if (gfx_bg)
+  {
+    gfx_bg->clear();
+  }
 }
 
 void rainbow_update()
 {
-  if (matrix == nullptr)
+  if (matrix == nullptr || gfx_bg == nullptr || gfx_fg == nullptr || gfx_compositor == nullptr)
     return;
 
   unsigned long now = millis();
@@ -78,20 +50,31 @@ void rainbow_update()
     return;
   last_ms = now;
 
-  // advance phase
-  phase++;
+  static uint8_t wheelval = 0;
 
-  // Draw full screen: hue varies with x/y plus phase for motion.
+  // Background: Rainbow
   for (int y = 0; y < MATRIX_HEIGHT; ++y)
   {
     for (int x = 0; x < MATRIX_WIDTH; ++x)
     {
-      // Compose hue from x and y to get diagonal/flowing bands.
-      // scale factors chosen for pleasing gradient across 64x32.
-      uint8_t hue = (uint8_t)((x * 3 + y * 2 + phase) & 0xFF);
-      uint8_t r, g, b;
-      hsv_to_rgb(hue, 255, 255, r, g, b);
-      matrix->drawPixelRGB888(x, y, r, g, b);
+      uint8_t hue = x * 3 + y * 2 + wheelval;
+      CRGB c;
+      c.setHue(hue);
+      uint8_t r = c.r;
+      uint8_t g = c.g;
+      uint8_t b = c.b;
+      gfx_bg->setPixel(x, y, r, g, b);
     }
   }
+  
+  static const char *text = "Hello";
+  gfx_fg->setCursor(3, 10);
+  gfx_fg->setTextSize(2);
+  gfx_fg->setTextColor(CRGB::White);
+  gfx_fg->print(text);
+  gfx_bg->dim(192);
+
+  gfx_compositor->Blend(*gfx_bg, *gfx_fg);
+
+  wheelval += 1;
 }

@@ -22,12 +22,12 @@ inline void buzzer_off()
 
 inline void buzzer_tap_low()
 {
-    buzzer_on(100, 5);
+    buzzer_on(500, 10);
 }
 
 inline void buzzer_tap_high()
 {
-    buzzer_on(300, 10);
+    buzzer_on(1000, 10);
 }
 
 inline void buzzer_tada()
