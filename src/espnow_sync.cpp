@@ -8,6 +8,12 @@
 #define ESPNOW_QUEUE_SIZE 6
 #define ESPNOW_PING_INTERVAL_MS 1000
 
+// Simple flooding/retry configuration to mitigate ESP-NOW packet loss.
+// Number of times to attempt sending the same broadcast packet.
+#define ESPNOW_BROADCAST_RETRY_COUNT 3
+// Milliseconds to wait between retry sends (yield to scheduler / radio)
+#define ESPNOW_BROADCAST_RETRY_INTERVAL_MS 10
+
 static uint8_t broadcastAddress[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 // esp_now_register_recv_cb will send to queue
@@ -146,7 +152,18 @@ void espnow_sync_broadcast_pixel(int16_t x, int16_t y, uint16_t color)
     packet.y = y;
     packet.color = color;
 
-    esp_now_send(broadcastAddress, (uint8_t *)&packet, sizeof(packet));
+    // Send the same packet multiple times (flooding) to reduce packet loss.
+    // We yield between sends so radio/scheduler can process.
+    for (int i = 0; i < ESPNOW_BROADCAST_RETRY_COUNT; i++)
+    {
+        esp_err_t res = esp_now_send(broadcastAddress, (uint8_t *)&packet, sizeof(packet));
+        (void)res; // deliberate: we don't abort on first failure; we try multiple times
+        if (i < (ESPNOW_BROADCAST_RETRY_COUNT - 1))
+        {
+            // Small non-blocking delay to yield to scheduler/radio. Use FreeRTOS tick conversion.
+            vTaskDelay(pdMS_TO_TICKS(ESPNOW_BROADCAST_RETRY_INTERVAL_MS));
+        }
+    }
 }
 
 void espnow_sync_broadcast_clear()
@@ -154,7 +171,16 @@ void espnow_sync_broadcast_clear()
     ClearPacket packet;
     packet.type = PACKET_CLEAR;
 
-    esp_now_send(broadcastAddress, (uint8_t *)&packet, sizeof(packet));
+    // Flood the clear packet a few times to improve chance that peers receive it.
+    for (int i = 0; i < ESPNOW_BROADCAST_RETRY_COUNT; i++)
+    {
+        esp_err_t res = esp_now_send(broadcastAddress, (uint8_t *)&packet, sizeof(packet));
+        (void)res;
+        if (i < (ESPNOW_BROADCAST_RETRY_COUNT - 1))
+        {
+            vTaskDelay(pdMS_TO_TICKS(ESPNOW_BROADCAST_RETRY_INTERVAL_MS));
+        }
+    }
 }
 
 bool espnow_sync_online()
