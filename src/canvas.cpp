@@ -9,10 +9,12 @@
 #include "GFX_Layer.hpp"
 #include <vector>
 #include <algorithm>
-#define DRAW_BASE_SPEED_IDLE 0.0003f
+#define DRAW_BASE_SPEED_IDLE 0.0002f
 #define DRAW_BASE_SPEED_TOUCH 0.0001f
 #define DRAW_MAX_MULTIPLIER 4.0f
 #define DRAW_ACCEL_RATE 0.0025f
+
+#define JOYSTICK_SNAP_RATIO 0.2f // if minor component <= major * this ratio, snap to major axis
 
 #define PALETTE_HIDE_DELAY 1000
 
@@ -22,6 +24,12 @@ static float cursor_x = 0;
 static float cursor_y = 0;
 
 static CRGB cursorColor = CRGB::Lime;
+
+// Brush size (odd values). Double-click RIGHT increases, LEFT decreases.
+// Allowed values: 1, 3, 5
+static int brushSize = 1;
+static const int BRUSH_SIZE_MIN = 1;
+static const int BRUSH_SIZE_MAX = 5;
 
 static unsigned long paletteExpandStarted = 0;
 static bool paletteExpanded = false;
@@ -34,6 +42,49 @@ GFX_Layer *overlay = nullptr;
 GFX_LayerCompositor *canvas_compositor = nullptr;
 
 static std::vector<PixelDrawPacket> draw_backlog;
+
+// Helper: draw a square brush centered at (cx,cy) with current brushSize.
+// Records previous colors into draw_backlog (as previous color packets) and broadcasts the new color per-pixel.
+static void drawBrushAt(int16_t cx, int16_t cy, CRGB newColor)
+{
+  if (canvas == nullptr)
+    return;
+
+  int half = (brushSize - 1) / 2; // brushSize is odd: 1,3,5
+  uint16_t new565 = matrix->color565(newColor.r, newColor.g, newColor.b);
+
+  for (int dy = -half; dy <= half; ++dy)
+  {
+    for (int dx = -half; dx <= half; ++dx)
+    {
+      int16_t x = cx + dx;
+      int16_t y = cy + dy;
+      if (x < 0 || x >= (int)MATRIX_WIDTH || y < 0 || y >= (int)MATRIX_HEIGHT)
+        continue;
+
+      CRGB prevColor = canvas->getPixel(x, y);
+      if (prevColor.r == newColor.r && prevColor.g == newColor.g && prevColor.b == newColor.b)
+        continue; // skip unchanged
+
+      // draw and record previous color for undo
+      canvas->drawPixel(x, y, newColor);
+
+      PixelDrawPacket pkt;
+      pkt.type = PACKET_PIXEL_DRAW;
+      pkt.x = x;
+      pkt.y = y;
+      pkt.color = canvas->color565(prevColor.r, prevColor.g, prevColor.b);
+      draw_backlog.push_back(pkt);
+      if (draw_backlog.size() > BACKLOG_MAX)
+      {
+        draw_backlog.erase(draw_backlog.begin());
+      }
+
+      // broadcast new color per pixel
+      espnow_sync_broadcast_pixel(x, y, new565);
+    }
+  }
+}
 
 void canvas_init()
 {
@@ -51,23 +102,43 @@ void canvas_init()
 
   touch_onTouch([](TouchType t)
                 {
-    // Any touch opens/refreshes the palette expansion timer
-    paletteExpanded = true;
-    paletteExpandStarted = millis();
-
-    // When palette is open, LEFT/RIGHT (and FINE variants) cycle selection
+                  
+    // LEFT/RIGHT (and FINE variants) cycle selection
     if (t == LEFT || t == FINE_LEFT)
     {
+      // Any touch opens/refreshes the palette expansion timer
+      paletteExpanded = true;
+      paletteExpandStarted = millis();
+
       paletteSelectedIndex--;
       if (paletteSelectedIndex < 0)
         paletteSelectedIndex = PALETTE_COUNT - 1;
     }
     else if (t == RIGHT || t == FINE_RIGHT)
     {
+      // Any touch opens/refreshes the palette expansion timer
+      paletteExpanded = true;
+      paletteExpandStarted = millis();
+
       paletteSelectedIndex++;
       if (paletteSelectedIndex >= PALETTE_COUNT)
         paletteSelectedIndex = 0;
-    } });
+    }
+    else if (t == DOUBLE_LEFT)
+    {
+      // Decrease brush size
+      brushSize -= 2;
+      if (brushSize < BRUSH_SIZE_MIN)
+        brushSize = BRUSH_SIZE_MAX;
+    }
+    else if (t == DOUBLE_RIGHT)
+    {
+      // Increase brush size
+      brushSize += 2;
+      if (brushSize > BRUSH_SIZE_MAX)
+        brushSize = BRUSH_SIZE_MIN;
+    }
+    });
 
   espnow_sync_onReceive([](const uint8_t *data, size_t data_len)
                         {
@@ -137,6 +208,11 @@ void canvas_update()
   prev = now;
 
   bool isTouching = touch_isTouching();
+  // render-time snap state and snapped components (used for cursor indicator)
+  bool snapped_horz = false;
+  bool snapped_vert = false;
+  float render_sdx = 0.0f;
+  float render_sdy = 0.0f;
   if (joystick_action == JOY_NONE)
   {
     // no movement, reset speedMultiplier
@@ -147,8 +223,32 @@ void canvas_update()
     float dx = (float)joystick_deltax;
     float dy = (float)joystick_deltay;
 
+    // Apply magnetic "snap" behavior: if one axis is significantly larger than the other,
+    // treat input as purely horizontal or purely vertical to help drawing straight lines.
+    float adx = fabsf(dx);
+    float ady = fabsf(dy);
+    float sdx = dx;
+    float sdy = dy;
+
+    if (adx > ady && ady <= adx * JOYSTICK_SNAP_RATIO)
+    {
+      // snap to horizontal
+      sdy = 0.0f;
+      snapped_horz = true;
+    }
+    else if (ady > adx && adx <= ady * JOYSTICK_SNAP_RATIO)
+    {
+      // snap to vertical
+      sdx = 0.0f;
+      snapped_vert = true;
+    }
+
+    // record snapped components for rendering logic later
+    render_sdx = sdx;
+    render_sdy = sdy;
+
     // input magnitude - larger joystick deflection causes faster accel growth
-    float inputMag = sqrtf(dx * dx + dy * dy);
+    float inputMag = sqrtf(sdx * sdx + sdy * sdy);
     if (inputMag > 0.5f)
     {
       // normalization factor keeps accel incremental in a predictable range
@@ -159,8 +259,9 @@ void canvas_update()
     }
 
     float base = isTouching ? DRAW_BASE_SPEED_TOUCH : DRAW_BASE_SPEED_IDLE;
-    cursor_x -= dx * base * speedMultiplier;
-    cursor_y -= dy * base * speedMultiplier;
+    // move using snapped components so movement can be constrained to pure horizontal/vertical
+    cursor_x -= sdx * base * speedMultiplier;
+    cursor_y -= sdy * base * speedMultiplier;
 
     // clamp to matrix bounds
     if (cursor_x < 0.0f)
@@ -173,41 +274,15 @@ void canvas_update()
       cursor_y = (float)(MATRIX_HEIGHT - 1);
   }
 
-  // If touch pressed, draw pixel at cursor and broadcast
+  // If touch pressed, draw with current brush and broadcast
   if (isTouching)
   {
-    // Prepare integer coords and colors
     int16_t px = (int16_t)cursor_x;
     int16_t py = (int16_t)cursor_y;
     CRGB newColor = paletteColors[paletteSelectedIndex];
 
-    // Read previous color at this pixel so we can push to draw_backlog
-    CRGB prevColor = canvas->getPixel(px, py);
-
-    // If the pixel already has the new color, skip (debounce)
-    if (!(prevColor.r == newColor.r && prevColor.g == newColor.g && prevColor.b == newColor.b))
-    {
-      canvas->drawPixel(px, py, newColor);
-
-      // espnow expects a 16-bit RGB565 color for network; convert new color for broadcast
-      uint16_t new565 = matrix->color565(newColor.r, newColor.g, newColor.b);
-
-      // Record this local pixel into draw_backlog as the PREVIOUS color (so undo restores it)
-      PixelDrawPacket pkt;
-      pkt.type = PACKET_PIXEL_DRAW;
-      pkt.x = px;
-      pkt.y = py;
-      pkt.color = canvas->color565(prevColor.r, prevColor.g, prevColor.b);
-      draw_backlog.push_back(pkt);
-      if (draw_backlog.size() > BACKLOG_MAX)
-      {
-        // drop oldest
-        draw_backlog.erase(draw_backlog.begin());
-      }
-
-      // Broadcast the NEW color to peers
-      espnow_sync_broadcast_pixel(px, py, new565);
-    }
+    // Draw a square brush and handle backlog/broadcast inside helper
+    drawBrushAt(px, py, newColor);
   }
 
   // Palette auto-hide when expanded
@@ -234,10 +309,37 @@ void canvas_update()
   /* cursor */
   int cx = (int)cursor_x;
   int cy = (int)cursor_y;
-  overlay->drawPixel(cx, cy + 1, cursorColor);
-  overlay->drawPixel(cx, cy - 1, cursorColor);
-  overlay->drawPixel(cx + 1, cy, cursorColor);
-  overlay->drawPixel(cx - 1, cy, cursorColor);
+  // If brush size > 1, show a selection rectangle representing the brush
+  if (brushSize > 1)
+  {
+    int half = (brushSize - 1) / 2;
+    // draw rectangular outline centered at cursor
+    int bx = cx - half;
+    int by = cy - half;
+    overlay->drawRect(bx, by, brushSize, brushSize, cursorColor);
+  }
+  else
+  {
+    // If input was snapped, show a single-direction cursor indicator to make straight drawing easier.
+    if (snapped_horz)
+    {
+      overlay->drawPixel(cx - 1, cy, cursorColor); // left
+      overlay->drawPixel(cx + 1, cy, cursorColor); // right
+    }
+    else if (snapped_vert)
+    {
+      overlay->drawPixel(cx, cy - 1, cursorColor); // up
+      overlay->drawPixel(cx, cy + 1, cursorColor); // down
+    }
+    else
+    {
+      // default: 4-way indicator
+      overlay->drawPixel(cx, cy + 1, cursorColor);
+      overlay->drawPixel(cx, cy - 1, cursorColor);
+      overlay->drawPixel(cx + 1, cy, cursorColor);
+      overlay->drawPixel(cx - 1, cy, cursorColor);
+    }
+  }
 
   /* palette */
   int fx = 0;

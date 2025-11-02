@@ -5,7 +5,9 @@ typedef enum {
   LEFT,
   RIGHT,
   FINE_LEFT,
-  FINE_RIGHT
+  FINE_RIGHT,
+  DOUBLE_LEFT,
+  DOUBLE_RIGHT
 } TouchType;
 
 typedef void (*TouchListener)(TouchType t);
