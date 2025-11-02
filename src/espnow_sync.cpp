@@ -25,6 +25,9 @@ struct Packet
     uint8_t *data;
 };
 
+static unsigned long last_ping_sent_ms = 0;
+static unsigned long last_ping_received_ms = 0;
+
 void espnow_sync_init()
 {
     // Set device as a Wi-Fi Station
@@ -102,11 +105,6 @@ void espnow_sync_init()
             free(pkt);
         } });
 }
-
-// ping send tracking
-static unsigned long last_ping_sent_ms = 0;
-// last ping received (ms)
-static unsigned long last_ping_received_ms = 0;
 
 void espnow_sync_update()
 {

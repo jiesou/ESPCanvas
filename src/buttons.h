@@ -8,6 +8,7 @@ using ace_button::LadderButtonConfig;
 #define BUTTON_VPIN_UP_NEXT 1
 #define BUTTON_VPIN_DOWN_NEXT 2
 #define BUTTON_VPIN_DOWN_LAST 3
+#define JOYSTICK_MID_PIN 35
 
 void buttons_init();
 void buttons_update();

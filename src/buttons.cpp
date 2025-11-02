@@ -1,7 +1,10 @@
 #include "buttons.h"
 #include "buzzer.h"
+#include "canvas.h"
 
 #define ADC_PIN 34
+
+AceButton midButton(JOYSTICK_MID_PIN);
 
 #define NUM_LADDER_BUTTONS 4
 AceButton upLastButton(nullptr, BUTTON_VPIN_UP_LAST);
@@ -20,11 +23,9 @@ static const uint16_t LEVELS[NUM_LEVELS] = {
     1950,
     2660,
     2990,
-    4095
-};
+    4095};
 static LadderButtonConfig ladderButtonConfig(
     ADC_PIN, NUM_LEVELS, LEVELS, NUM_LADDER_BUTTONS, LADDER_BUTTONS);
-
 
 ButtonEventHandlers button_EventHandlers;
 ButtonConfig::EventHandler ButtonEventHandlers::handlers[MAX_HANDLERS];
@@ -33,12 +34,18 @@ uint8_t ButtonEventHandlers::handlerCount = 0;
 void buttons_init()
 {
     pinMode(ADC_PIN, INPUT);
+    pinMode(JOYSTICK_MID_PIN, INPUT_PULLUP); // PIN 35 actually dont have built-in pullup, but just in case
+    ButtonConfig *buttonConfig = ButtonConfig::getSystemButtonConfig();
+    buttonConfig->setEventHandler(button_EventHandlers.handle);
+    buttonConfig->setFeature(ButtonConfig::kFeatureClick);
+    buttonConfig->setFeature(ButtonConfig::kFeatureLongPress);
+
     ladderButtonConfig.setEventHandler(button_EventHandlers.handle);
     ladderButtonConfig.setFeature(ButtonConfig::kFeatureClick);
     ladderButtonConfig.setFeature(ButtonConfig::kFeatureLongPress);
 
     button_EventHandlers.addHandler([](AceButton *button, uint8_t eventType, uint8_t buttonState)
-                                   {
+                                    {
     Serial.print(F("handleEvent(): pin: "));
     Serial.print(button->getPin());
     Serial.print(F("; eventType: "));
@@ -70,4 +77,5 @@ void buttons_update()
         ladderButtonConfig.checkButtons();
         prev = now;
     }
+    midButton.check();
 }

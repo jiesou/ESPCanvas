@@ -5,13 +5,18 @@
 #include "joystick.h"
 #include "touch.h"
 #include "espnow_sync.h"
+#include "buttons.h"
 #include "GFX_Layer.hpp"
+#include <vector>
+#include <algorithm>
 #define DRAW_BASE_SPEED_IDLE 0.0003f
 #define DRAW_BASE_SPEED_TOUCH 0.0001f
 #define DRAW_MAX_MULTIPLIER 4.0f
 #define DRAW_ACCEL_RATE 0.0025f
 
 #define PALETTE_HIDE_DELAY 1000
+
+#define BACKLOG_MAX 64
 
 static float cursor_x = 0;
 static float cursor_y = 0;
@@ -25,9 +30,10 @@ static const int PALETTE_COUNT = 8;
 static CRGB paletteColors[PALETTE_COUNT] = {CRGB::White, CRGB::Red, CRGB::Green, CRGB::Blue, CRGB::Yellow, CRGB::Purple, CRGB::Aqua, CRGB::Orange};
 
 GFX_Layer *canvas = nullptr;
-// overlay layer (private to this translation unit) to draw cursor/palette
-static GFX_Layer *overlay = nullptr;
-static GFX_LayerCompositor *canvas_compositor = nullptr;
+GFX_Layer *overlay = nullptr;
+GFX_LayerCompositor *canvas_compositor = nullptr;
+
+static std::vector<PixelDrawPacket> draw_backlog;
 
 void canvas_init()
 {
@@ -87,9 +93,34 @@ void canvas_init()
       if (canvas != nullptr)
       {
         canvas->clear();
+        // Also clear the local backlog so undo/rebuild doesn't resurrect old pixels
+        draw_backlog.clear();
+        // Ensure the physical matrix is cleared as well
+        matrix->clearScreen();
       }
       break;
 
+
+    default:
+      break;
+    } });
+
+  // Listen for mid-button events here (undo / clear) so canvas module owns canvas UX
+  button_EventHandlers.addHandler([](AceButton *button, uint8_t eventType, uint8_t buttonState)
+                                  {
+    if (button == nullptr)
+      return;
+    if (button->getPin() != JOYSTICK_MID_PIN)
+      return;
+
+    switch (eventType)
+    {
+    case AceButton::kEventClicked:
+      canvas_undo();
+      break;
+    case AceButton::kEventLongPressed:
+      canvas_clear();
+      break;
     default:
       break;
     } });
@@ -145,14 +176,38 @@ void canvas_update()
   // If touch pressed, draw pixel at cursor and broadcast
   if (isTouching)
   {
-    // drawPixel has overloads for CRGB and uint16_t; pass integer coordinates explicitly
-    canvas->drawPixel((int16_t)cursor_x, (int16_t)cursor_y, paletteColors[paletteSelectedIndex]);
+    // Prepare integer coords and colors
+    int16_t px = (int16_t)cursor_x;
+    int16_t py = (int16_t)cursor_y;
+    CRGB newColor = paletteColors[paletteSelectedIndex];
 
-    // espnow expects a 16-bit RGB565 color, convert CRGB -> RGB565 via matrix helper
-    uint16_t col565 = matrix->color565(paletteColors[paletteSelectedIndex].r,
-                                       paletteColors[paletteSelectedIndex].g,
-                                       paletteColors[paletteSelectedIndex].b);
-    espnow_sync_broadcast_pixel((int16_t)cursor_x, (int16_t)cursor_y, col565);
+    // Read previous color at this pixel so we can push to draw_backlog
+    CRGB prevColor = canvas->getPixel(px, py);
+
+    // If the pixel already has the new color, skip (debounce)
+    if (!(prevColor.r == newColor.r && prevColor.g == newColor.g && prevColor.b == newColor.b))
+    {
+      canvas->drawPixel(px, py, newColor);
+
+      // espnow expects a 16-bit RGB565 color for network; convert new color for broadcast
+      uint16_t new565 = matrix->color565(newColor.r, newColor.g, newColor.b);
+
+      // Record this local pixel into draw_backlog as the PREVIOUS color (so undo restores it)
+      PixelDrawPacket pkt;
+      pkt.type = PACKET_PIXEL_DRAW;
+      pkt.x = px;
+      pkt.y = py;
+      pkt.color = canvas->color565(prevColor.r, prevColor.g, prevColor.b);
+      draw_backlog.push_back(pkt);
+      if (draw_backlog.size() > BACKLOG_MAX)
+      {
+        // drop oldest
+        draw_backlog.erase(draw_backlog.begin());
+      }
+
+      // Broadcast the NEW color to peers
+      espnow_sync_broadcast_pixel(px, py, new565);
+    }
   }
 
   // Palette auto-hide when expanded
@@ -164,6 +219,17 @@ void canvas_update()
     }
   }
   overlay->clear();
+
+  // draw online indicator in top-left if peer is online (espnow module tracks ping)
+  if (espnow_sync_online())
+  {
+    uint16_t online565 = overlay->color565(cursorColor.r, cursorColor.g, cursorColor.b);
+    // 2x2 green dot at top-left
+    overlay->drawPixel(0, 0, online565);
+    overlay->drawPixel(1, 0, online565);
+    overlay->drawPixel(0, 1, online565);
+    overlay->drawPixel(1, 1, online565);
+  }
 
   /* cursor */
   int cx = (int)cursor_x;
@@ -217,6 +283,19 @@ void canvas_clear()
     canvas->clear();
   }
   matrix->clearScreen();
+  draw_backlog.clear();
   // Ensure all peers also clear their canvases
   espnow_sync_broadcast_clear();
+}
+
+void canvas_undo()
+{
+  if (draw_backlog.empty())
+    return;
+
+  PixelDrawPacket last = draw_backlog.back();
+  draw_backlog.pop_back();
+
+  canvas->drawPixel(last.x, last.y, last.color);
+  espnow_sync_broadcast_pixel(last.x, last.y, last.color);
 }
