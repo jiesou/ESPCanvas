@@ -64,14 +64,15 @@ void rainbow_update()
     }
   }
 
-  static const char *text = "Hello";
-  gfx_fg->setCursor(3, 10);
-  gfx_fg->setTextSize(2);
+  static const char *text = "100 FPS";
+  gfx_fg->setCursor(0, 0);
+  gfx_fg->setTextSize(1);
   gfx_fg->setTextColor(CRGB::White);
   gfx_fg->print(text);
   gfx_bg->dim(192);
 
-  gfx_compositor->Blend(*gfx_bg, *gfx_fg);
+  gfx_compositor->BlendAdvanced(*gfx_bg, *gfx_fg,
+                               GFX_LayerCompositor::BLEND_SCREEN, 200);
 
   wheelval += 1;
 }
